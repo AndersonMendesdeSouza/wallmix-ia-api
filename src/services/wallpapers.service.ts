@@ -42,7 +42,7 @@ export class WallpapersService {
     @InjectRepository(Wallpaper)
     private readonly wallpapersRepository: Repository<Wallpaper>,
     private readonly cloudinaryService: CloudinaryService,
-  ) {}
+  ) { }
 
   async create(file: { buffer: Buffer }) {
     const images = await this.readArchive(file.buffer);
@@ -306,7 +306,13 @@ export class WallpapersService {
     return `This action updates a #${id} wallpaper`;
   }
 
-  remove(id: string) {
-    return `This action removes a #${id} wallpaper`;
+  async remove(id: string): Promise<string> {
+    const result = await this.wallpapersRepository.delete(id);
+
+    if (result.affected !== 1) {
+      throw new NotFoundException('Wallpaper não encontrado.');
+    }
+
+    return 'Deletado';
   }
 }

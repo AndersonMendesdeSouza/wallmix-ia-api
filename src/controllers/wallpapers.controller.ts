@@ -4,17 +4,22 @@ import {
   Controller,
   Delete,
   Get,
-  Param,
-  ParseUUIDPipe,
-  ParseFilePipe,
   MaxFileSizeValidator,
+  Param,
+  ParseFilePipe,
+  ParseUUIDPipe,
   Patch,
   Post,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
   ValidationPipe,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Roles } from 'src/auth/decorators/roles.decorator';
+import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
+import { RolesGuard } from 'src/auth/guards/roles.guard';
+import { UserRole } from 'src/dtos/enums/user-role.enum';
 import { WallpaperRequestDto } from '../dtos/request/wallpaper-request.dto';
 import {
   WALLPAPER_IMPORT_LIMITS,
@@ -24,8 +29,10 @@ import {
 @Controller('wallpapers')
 @UseInterceptors(ClassSerializerInterceptor)
 export class WallpapersController {
-  constructor(private readonly wallpapersService: WallpapersService) {}
+  constructor(private readonly wallpapersService: WallpapersService) { }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
   @Post()
   @UseInterceptors(
     FileInterceptor('file', {
@@ -57,6 +64,8 @@ export class WallpapersController {
     return this.wallpapersService.findOne(id);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -74,6 +83,8 @@ export class WallpapersController {
     return this.wallpapersService.update(id, wallpaperRequestDto);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
   @Delete(':id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.wallpapersService.remove(id);

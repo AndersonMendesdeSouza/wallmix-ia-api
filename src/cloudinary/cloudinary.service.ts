@@ -15,12 +15,12 @@ export class CloudinaryService {
     });
   }
 
-  async uploadImage(file: { buffer: Buffer }) {
+  async uploadImage(file: { buffer: Buffer }, folder = 'wallmix/wallpapers') {
     try {
       const result = await new Promise<UploadApiResponse>((resolve, reject) => {
         const upload = cloudinary.uploader.upload_stream(
           {
-            folder: 'wallmix/wallpapers',
+            folder,
             resource_type: 'image',
           },
           (error, result) => {
@@ -78,6 +78,72 @@ export class CloudinaryService {
     } catch (error) {
       throw new InternalServerErrorException(
         'Erro ao excluir imagem do Cloudinary',
+        { cause: error },
+      );
+    }
+  }
+
+  async uploadGeneratedWallpaper(
+    buffer: Buffer,
+  ): Promise<{
+    imageUrl: string;
+    imagePublicId: string;
+    width: number;
+    height: number;
+    size: number;
+    format: string;
+  }> {
+    if (!buffer?.length) {
+      throw new InternalServerErrorException(
+        'A imagem gerada está vazia',
+      );
+    }
+
+    try {
+      const result = await new Promise<UploadApiResponse>(
+        (resolve, reject) => {
+          const upload = cloudinary.uploader.upload_stream(
+            {
+              folder: 'wallmix/generated',
+              resource_type: 'image',
+              unique_filename: true,
+              overwrite: false,
+            },
+            (error, result) => {
+              if (error || !result) {
+                reject(
+                  new Error(
+                    error?.message ??
+                    'Upload da imagem gerada falhou',
+                  ),
+                );
+                return;
+              }
+
+              resolve(result);
+            },
+          );
+
+          Readable.from(buffer).pipe(upload);
+        },
+      );
+
+      return {
+        imageUrl: result.secure_url,
+        imagePublicId: result.public_id,
+        width: result.width,
+        height: result.height,
+        size: result.bytes,
+        format: result.format,
+      };
+    } catch (error: unknown) {
+      console.error(
+        'Erro ao enviar wallpaper gerado ao Cloudinary:',
+        error,
+      );
+
+      throw new InternalServerErrorException(
+        'Erro ao salvar o wallpaper gerado',
         { cause: error },
       );
     }
