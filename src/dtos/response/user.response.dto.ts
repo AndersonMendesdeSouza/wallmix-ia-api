@@ -1,7 +1,7 @@
 
 import { User } from 'src/entity/User.entity';
 import { SubscriptionPlan } from '../enums/subscription-plain.enum';
-import { SubscriptionStatus } from '../enums/subscription-status';
+import { SubscriptionStatus } from '../enums/SubscriptionStatus.enum';
 import { UserRole } from '../enums/user-role.enum';
 
 export class UserResponseDto {

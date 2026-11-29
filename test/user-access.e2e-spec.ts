@@ -44,6 +44,14 @@ describe('UsersController: acesso à conta', () => {
     update: jest.fn((id: string, values: { name?: string; email?: string }) =>
       Promise.resolve({ id, ...values }),
     ),
+    activatePro: jest.fn((id: string) =>
+      Promise.resolve({
+        id,
+        subscriptionPlan: 'pro',
+        subscriptionStatus: 'active',
+        credits: 5,
+      }),
+    ),
   };
 
   beforeAll(async () => {
@@ -85,6 +93,26 @@ describe('UsersController: acesso à conta', () => {
 
   beforeEach(() => jest.clearAllMocks());
   afterAll(() => app.close());
+
+  it('exige login para ativar o Pro', async () => {
+    await request(app.getHttpServer()).post('/users/activatePro').expect(401);
+    expect(usersService.activatePro).not.toHaveBeenCalled();
+  });
+
+  it('ativa o Pro da conta autenticada, ignorando um ID de outra pessoa no corpo', async () => {
+    await request(app.getHttpServer())
+      .post('/users/activatePro')
+      .set('Authorization', 'Bearer owner')
+      .send({ userId: otherId })
+      .expect(201)
+      .expect({
+        id: ownerId,
+        subscriptionPlan: 'pro',
+        subscriptionStatus: 'active',
+        credits: 5,
+      });
+    expect(usersService.activatePro).toHaveBeenCalledWith(ownerId);
+  });
 
   it('permite ao usuário consultar o próprio ID', async () => {
     await request(app.getHttpServer())

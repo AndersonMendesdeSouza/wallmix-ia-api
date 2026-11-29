@@ -1,12 +1,7 @@
-import { IsEnum, IsUUID } from 'class-validator';
-import { GenerationType } from '../../ia/enum/GenerationType';
+import { IsUUID } from 'class-validator';
+import { CreateWallpaperGenerationRequestDto } from './create-wallpaper-generation-request.dto';
 
-export class GenerateWallpaperRequestDto {
-  @IsEnum(GenerationType, {
-    message: 'O tipo de geração deve ser moto, carro ou familia.',
-  })
-  tipo: GenerationType;
-
-  @IsUUID('4', { message: 'O backgroundId deve ser um UUID versão 4 válido.' })
-  backgroundId: string;
+export class GenerateWallpaperRequestDto extends CreateWallpaperGenerationRequestDto {
+  @IsUUID('4', { message: 'O generationId deve ser um UUID versão 4 válido.' })
+  generationId: string;
 }

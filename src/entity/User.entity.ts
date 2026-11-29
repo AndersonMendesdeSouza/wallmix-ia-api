@@ -1,5 +1,4 @@
 import { SubscriptionPlan } from 'src/dtos/enums/subscription-plain.enum';
-import { SubscriptionStatus } from 'src/dtos/enums/subscription-status';
 import { UserRole } from 'src/dtos/enums/user-role.enum';
 import {
   Check,
@@ -8,9 +7,12 @@ import {
   DeleteDateColumn,
   Entity,
   Index,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { SubscriptionEntity } from './subscription.entity';
+import { SubscriptionStatus } from 'src/dtos/enums/SubscriptionStatus.enum';
 
 @Entity('users')
 @Check('CHK_users_credits_non_negative', '"credits" >= 0')
@@ -57,6 +59,9 @@ export class User {
     default: SubscriptionPlan.FREE,
   })
   subscriptionPlan: SubscriptionPlan;
+
+  @OneToMany(() => SubscriptionEntity, (subscription) => subscription.user)
+  subscriptions: SubscriptionEntity[];
 
   @Column({
     type: 'enum',

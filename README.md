@@ -46,6 +46,24 @@ $ npm run start:prod
 
 ## Run tests
 
+### Pacotes de créditos
+
+O módulo `CreditPackagesModule`, registrado em `AppModule`, usa `CreditPackageEntity` e os métodos `repository.create`, `save` e `find`. Não utiliza QueryBuilder.
+
+- `GET /credit-packages`: lista os pacotes do mais recente para o mais antigo.
+- `POST /credit-packages`: cria um pacote. Corpo de exemplo: `{ "name": "Pacote fim de ano", "credits": 20, "priceInCents": 1990 }`.
+- Ambos exigem JWT de administrador. Nome obrigatório de até 100 caracteres, créditos e preço em centavos inteiros positivos, com limite de 2.147.483.647.
+- `googleProductId` foi preservado como opcional para a futura integração com a loja. Criar um pacote apenas cadastra uma oferta: não realiza cobrança nem entrega créditos a usuários.
+- O projeto já utiliza `autoLoadEntities: true` e `synchronize: true`. O novo módulo registra a entidade para a próxima inicialização. Nenhuma migration ou alteração direta no banco foi executada nesta implementação.
+
+Teste isolado das rotas, validação e service, com repositório de teste e sem banco:
+
+```bash
+npm run test:e2e -- --runInBand credit-packages --moduleNameMapper '{"^src/(.*)$":"<rootDir>/../src/$1"}'
+```
+
+### Demais testes
+
 ```bash
 # unit tests
 $ npm run test

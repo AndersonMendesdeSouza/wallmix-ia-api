@@ -8,6 +8,7 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
 import { AiModule } from './ia/ai.module';
 import { UsersModule } from './modules/user.module';
 import { AuthModule } from './auth/modules/auth.module';
+import { CreditPackagesModule } from './modules/credit-packages.module';
 
 @Module({
   imports: [
@@ -19,12 +20,12 @@ import { AuthModule } from './auth/modules/auth.module';
         const connectionOptions = databaseUrl
           ? { url: databaseUrl }
           : {
-            host: configService.getOrThrow<string>('DB_HOST'),
-            port: Number(configService.getOrThrow<string>('DB_PORT')),
-            username: configService.getOrThrow<string>('DB_USERNAME'),
-            password: configService.getOrThrow<string>('DB_PASSWORD'),
-            database: configService.getOrThrow<string>('DB_DATABASE'),
-          };
+              host: configService.getOrThrow<string>('DB_HOST'),
+              port: Number(configService.getOrThrow<string>('DB_PORT')),
+              username: configService.getOrThrow<string>('DB_USERNAME'),
+              password: configService.getOrThrow<string>('DB_PASSWORD'),
+              database: configService.getOrThrow<string>('DB_DATABASE'),
+            };
 
         return {
           type: 'postgres',
@@ -40,9 +41,10 @@ import { AuthModule } from './auth/modules/auth.module';
     CloudinaryModule,
     AiModule,
     UsersModule,
-    AuthModule
+    AuthModule,
+    CreditPackagesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

@@ -8,8 +8,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { hash } from 'bcrypt';
-import { IsNull, QueryFailedError, Repository } from 'typeorm';
+import { EntityManager, IsNull, QueryFailedError, Repository } from 'typeorm';
 import { CloudinaryService } from 'src/cloudinary/cloudinary.service';
+import { SubscriptionPlan } from 'src/dtos/enums/subscription-plain.enum';
+import { SubscriptionStatus } from 'src/dtos/enums/SubscriptionStatus.enum';
 import { UpdateUserRequestDto } from 'src/dtos/request/update-user.request.dto';
 import { UserRequestDto } from 'src/dtos/request/user.request.dto';
 import { UserResponseDto } from 'src/dtos/response/user.response.dto';
@@ -188,66 +190,73 @@ export class UsersService {
       .getOne();
   }
 
-  /**
-   * Remove um crédito de forma atômica.
-   *
-   * Execute antes de chamar o Gemini.
-   * Se a geração falhar, execute refundCredit().
-   */
-  async consumeCredit(userId: string): Promise<UserResponseDto> {
-    const result = await this.userRepository
-      .createQueryBuilder()
-      .update(User)
-      .set({
-        credits: () => '"credits" - 1',
-        creditsUpdatedAt: new Date(),
-      })
-      .where('id = :userId', {
-        userId,
-      })
-      .andWhere('"isActive" = true')
-      .andWhere('"deletedAt" IS NULL')
-      .andWhere('"credits" > 0')
-      .execute();
+  async ensureGenerationAccess(userId: string): Promise<void> {
+    const user = await this.findEntity(userId);
+    const expiresAt = user.subscriptionExpiresAt?.getTime() ?? null;
+    const validStatus =
+      user.subscriptionStatus === SubscriptionStatus.ACTIVE ||
+      (user.subscriptionStatus === SubscriptionStatus.CANCELED &&
+        expiresAt !== null &&
+        expiresAt > Date.now());
 
-    if (result.affected !== 1) {
-      const user = await this.userRepository.findOne({
-        where: {
-          id: userId,
-        },
-        withDeleted: true,
-      });
-
-      if (!user) {
-        throw new NotFoundException('Usuário não encontrado');
-      }
-
-      if (!user.isActive || user.deletedAt) {
-        throw new ForbiddenException('Esta conta está desativada');
-      }
-
-      throw new ForbiddenException('Você não possui créditos disponíveis');
+    if (
+      user.subscriptionPlan !== SubscriptionPlan.PRO ||
+      !validStatus ||
+      (expiresAt !== null && expiresAt <= Date.now()) ||
+      user.credits < 1
+    ) {
+      throw new ForbiddenException(
+        'Você precisa de um plano Pro válido e pelo menos 1 crédito para gerar.',
+      );
     }
-
-    return this.findOne(userId);
   }
 
   /**
-   * Devolve um crédito se a geração falhar.
+   * O débito e o estado da geração são confirmados na mesma transação.
+   * A condição no UPDATE impede que duas solicitações usem o último crédito.
    */
-  async refundCredit(userId: string): Promise<UserResponseDto> {
-    const result = await this.userRepository
+  async consumeCredit(
+    userId: string,
+    manager: EntityManager = this.userRepository.manager,
+  ): Promise<void> {
+    const result = await manager
+      .getRepository(User)
       .createQueryBuilder()
       .update(User)
-      .set({
-        credits: () => '"credits" + 1',
-        creditsUpdatedAt: new Date(),
+      .set({ credits: () => '"credits" - 1', creditsUpdatedAt: new Date() })
+      .where('id = :userId', { userId })
+      .andWhere('"isActive" = true AND "deletedAt" IS NULL')
+      .andWhere('"credits" >= 1')
+      .andWhere('"subscriptionPlan" = :plan', { plan: SubscriptionPlan.PRO })
+      .andWhere('"subscriptionStatus" IN (:...statuses)', {
+        statuses: [SubscriptionStatus.ACTIVE, SubscriptionStatus.CANCELED],
       })
-      .where('id = :userId', {
-        userId,
-      })
-      .andWhere('"isActive" = true')
-      .andWhere('"deletedAt" IS NULL')
+      .andWhere(
+        '("subscriptionExpiresAt" > CURRENT_TIMESTAMP OR ("subscriptionExpiresAt" IS NULL AND "subscriptionStatus" = :activeStatus))',
+        {
+          activeStatus: SubscriptionStatus.ACTIVE,
+        },
+      )
+      .execute();
+
+    if (result.affected !== 1) {
+      throw new ForbiddenException(
+        'Você precisa de um plano Pro válido e pelo menos 1 crédito para gerar.',
+      );
+    }
+  }
+
+  /** Chamado somente pela transação que marca uma geração como falha. */
+  async refundCredit(
+    userId: string,
+    manager: EntityManager = this.userRepository.manager,
+  ): Promise<void> {
+    const result = await manager
+      .getRepository(User)
+      .createQueryBuilder()
+      .update(User)
+      .set({ credits: () => '"credits" + 1', creditsUpdatedAt: new Date() })
+      .where('id = :userId', { userId })
       .execute();
 
     if (result.affected !== 1) {
@@ -255,39 +264,22 @@ export class UsersService {
         'Usuário não encontrado para devolver o crédito',
       );
     }
-
-    return this.findOne(userId);
   }
 
-  /**
-   * Adiciona créditos ao usuário.
-   *
-   * Use somente depois de validar um pagamento,
-   * renovação de assinatura ou bônus no backend.
-   *
-   * Não exponha diretamente em uma rota pública.
-   */
-  async addCredits(userId: string, amount: number): Promise<UserResponseDto> {
-    if (!Number.isInteger(amount) || amount <= 0) {
-      throw new BadRequestException(
-        'A quantidade de créditos deve ser um número inteiro positivo',
-      );
-    }
-
-    const result = await this.userRepository
-      .createQueryBuilder()
-      .update(User)
-      .set({
-        credits: () => '"credits" + :amount',
+  /** Ativação provisória sem cobrança; substituir pela confirmação de pagamento. */
+  async activatePro(userId: string): Promise<UserResponseDto> {
+    const amount = 5;
+    const result = await this.userRepository.update(
+      { id: userId, isActive: true, deletedAt: IsNull() },
+      {
+        credits: amount,
         creditsUpdatedAt: new Date(),
-      })
-      .where('id = :userId', {
-        userId,
-      })
-      .andWhere('"isActive" = true')
-      .andWhere('"deletedAt" IS NULL')
-      .setParameter('amount', amount)
-      .execute();
+        subscriptionPlan: SubscriptionPlan.PRO,
+        subscriptionStatus: SubscriptionStatus.ACTIVE,
+        // A ativação temporária não possui um período pago de vencimento.
+        subscriptionExpiresAt: null,
+      },
+    );
 
     if (result.affected !== 1) {
       throw new NotFoundException('Usuário não encontrado');
@@ -295,6 +287,35 @@ export class UsersService {
 
     return this.findOne(userId);
   }
+
+  // async addCredits(userId: string, amount: number): Promise<UserResponseDto> {
+  //   if (!Number.isInteger(amount) || amount <= 0) {
+  //     throw new BadRequestException(
+  //       'A quantidade de créditos deve ser um número inteiro positivo',
+  //     );
+  //   }
+
+  //   const result = await this.userRepository
+  //     .createQueryBuilder()
+  //     .update(User)
+  //     .set({
+  //       credits: () => '"credits" + :amount',
+  //       creditsUpdatedAt: new Date(),
+  //     })
+  //     .where('id = :userId', {
+  //       userId,
+  //     })
+  //     .andWhere('"isActive" = true')
+  //     .andWhere('"deletedAt" IS NULL')
+  //     .setParameter('amount', amount)
+  //     .execute();
+
+  //   if (result.affected !== 1) {
+  //     throw new NotFoundException('Usuário não encontrado');
+  //   }
+
+  //   return this.findOne(userId);
+  // }
 
   async updateLastLogin(userId: string): Promise<void> {
     const result = await this.userRepository.update(

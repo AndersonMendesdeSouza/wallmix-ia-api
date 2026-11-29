@@ -12,6 +12,7 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
+  Post,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
@@ -102,5 +103,11 @@ export class UsersController {
     }
 
     return this.usersService.update(id, dto, imagem);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('activatePro')
+  activatePro(@CurrentUser() user: UserResponseDto): Promise<UserResponseDto> {
+    return this.usersService.activatePro(user.id);
   }
 }
